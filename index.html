@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Performance version N+1</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --secondary: #1e293b;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --bg-surface: #ffffff;
+            --bg-body: #f1f5f9;
+            --radius: 12px;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--bg-body);
+            color: var(--secondary);
+            padding-bottom: 100px;
+        }
+
+        /* NAVIGATION */
+        .navbar-glass {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+            position: sticky; top: 0; z-index: 1000;
+            padding: 1rem 0;
+        }
+        
+        .logo-container img { height: 40px; object-fit: contain; }
+
+        /* CARDS */
+        .card-pro {
+            background: var(--bg-surface);
+            border: 1px solid #e2e8f0;
+            border-radius: var(--radius);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+            transition: all 0.2s ease;
+        }
+        .card-pro:hover { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05); transform: translateY(-2px); }
+
+        /* UPLOAD */
+        .upload-area {
+            border: 2px dashed #cbd5e1;
+            border-radius: 16px;
+            background: #f8fafc;
+            transition: 0.3s;
+            cursor: pointer;
+        }
+        .upload-area:hover { border-color: var(--primary); background: #eef2ff; }
+
+        /* KPIS */
+        .kpi-card {
+            padding: 1.5rem;
+            border-radius: var(--radius);
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            position: relative;
+            overflow: hidden;
+        }
+        .kpi-label { font-size: 0.75rem; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px; }
+        .kpi-val { font-size: 1.6rem; font-weight: 800; color: #0f172a; margin-top: 5px; }
+        .kpi-sub { font-size: 0.85rem; font-weight: 500; display: flex; align-items: center; gap: 4px; color: #64748b; }
+        .kpi-card::after { content: ''; position: absolute; top: 0; left: 0; width: 4px; height: 100%; background: var(--primary); }
+        .kpi-green::after { background: var(--success); }
+        .kpi-blue::after { background: #3b82f6; }
+        .kpi-orange::after { background: var(--warning); }
+
+        /* CHATBOT - Click-Through Fix */
+        #chat-widget {
+            position: fixed; bottom: 30px; right: 30px; width: 380px; z-index: 9999;
+            pointer-events: none; /* Allows clicks to pass through */
+        }
+        .chat-btn {
+            width: 60px; height: 60px; border-radius: 50%; background: var(--primary); color: white;
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.4); display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: transform 0.2s; position: absolute; bottom: 0; right: 0;
+            pointer-events: auto; /* Re-enable clicks */
+        }
+        .chat-btn:hover { transform: scale(1.1); }
+        .chat-box {
+            background: white; border-radius: 16px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); border: 1px solid #e2e8f0;
+            overflow: hidden; display: flex; flex-direction: column; height: 500px; margin-bottom: 80px;
+            transform: translateY(20px); opacity: 0; transition: 0.3s;
+            pointer-events: none;
+        }
+        .chat-box.open { transform: translateY(0); opacity: 1; pointer-events: auto; }
+        .chat-header { background: var(--primary); color: white; padding: 15px; font-weight: 700; display: flex; align-items: center; }
+        .chat-content { flex: 1; padding: 15px; overflow-y: auto; background: #f8fafc; display: flex; flex-direction: column; gap: 10px; }
+        .chat-msg { max-width: 85%; padding: 10px 14px; border-radius: 12px; font-size: 0.9rem; line-height: 1.4; }
+        .msg-bot { background: white; border: 1px solid #e2e8f0; border-bottom-left-radius: 2px; align-self: flex-start; color: #334155; }
+        .msg-user { background: var(--primary); color: white; border-bottom-right-radius: 2px; align-self: flex-end; }
+        .chat-input-area { padding: 10px; background: white; border-top: 1px solid #e2e8f0; display: flex; gap: 8px; }
+        .chat-input { border: 1px solid #e2e8f0; border-radius: 20px; padding: 8px 15px; width: 100%; outline: none; }
+        .chat-highlight { font-weight: 700; color: var(--primary); }
+
+        /* SCORECARD */
+        .score-box { background: #f8fafc; border-radius: 12px; padding: 15px; border: 1px solid #e2e8f0; }
+        .score-val { font-size: 1.4rem; font-weight: 800; color: var(--secondary); }
+        .score-label { font-size: 0.75rem; text-transform: uppercase; font-weight: 700; color: #64748b; }
+        .delta-badge { font-size: 0.85rem; font-weight: 700; padding: 4px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; }
+        .delta-pos { background: #dcfce7; color: #166534; } 
+        .delta-neg { background: #fee2e2; color: #991b1b; } 
+
+        #loader {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.95); z-index: 9999;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+        }
+        .spinner-custom {
+            width: 50px; height: 50px; border: 4px solid #e2e8f0; border-top-color: var(--primary);
+            border-radius: 50%; animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="loader" class="hidden">
+    <div class="spinner-custom mb-3"></div>
+    <h5 class="fw-bold text-secondary" id="loaderText">Initializing AI Engine...</h5>
+</div>
+
+<nav class="navbar-glass">
+    <div class="container d-flex justify-content-between align-items-center">
+        <div class="d-flex align-items-center gap-3">
+            <div class="logo-container">
+                <img src="YOUR+LOGO+HERE" alt="Company Logo" id="mainLogo">
+            </div>
+        </div>
+        <div><button class="btn btn-sm btn-outline-secondary fw-bold rounded-pill px-3" onclick="location.reload()"><i class="fas fa-power-off me-2"></i>Reset</button></div>
+    </div>
+</nav>
+
+<div class="container mt-4">
+    <div id="errorBox" class="alert alert-danger hidden shadow-sm border-0 mb-4"><i class="fas fa-exclamation-circle me-2"></i> <span id="errorMsg"></span></div>
+
+    <div id="viewUpload" class="row justify-content-center py-5">
+        <div class="col-lg-6">
+            <div class="card-pro p-5 text-center">
+                <div class="mb-4"><h2 class="fw-bold text-secondary">Connect Data Source</h2><p class="text-muted">Upload your historical data (Excel/CSV).</p></div>
+                <div class="upload-area p-5 mb-4" onclick="document.getElementById('fileInput').click()">
+                    <div class="mb-3 text-primary opacity-75"><i class="fas fa-cloud-upload-alt fa-3x"></i></div>
+                    <h5 class="fw-bold text-dark">Drop file or click to upload</h5>
+                    <p class="small text-muted mb-0">Required: Spend, Revenue</p>
+                    <input type="file" id="fileInput" accept=".csv, .xlsx, .xls" style="display: none">
+                </div>
+                <div id="fileStatus" class="fw-bold text-success mb-3 small"></div>
+                <button id="btnTrain" class="btn btn-primary w-100 py-3 fw-bold rounded-pill shadow-sm" disabled onclick="trainModel()">Initialize AI Model</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="viewDash" class="hidden">
+        <ul class="nav tab-pills justify-content-center mb-4" id="mainTab" role="tablist">
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-planner"><i class="fas fa-compass me-2"></i>Planner</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-scale"><i class="fas fa-chart-line me-2"></i>Scalability Scanner</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-metrics"><i class="fas fa-chart-area me-2"></i>Metrics Explorer</button></li>
+        </ul>
+
+        <div class="tab-content">
+            
+            <div class="tab-pane fade show active" id="tab-planner">
+                <div class="row g-4">
+                    <div class="col-lg-3">
+                        <div class="card-pro p-4 h-100">
+                            <h6 class="fw-bold text-muted text-uppercase mb-3">Settings</h6>
+                            
+                            <div class="mb-3">
+                                <label class="small fw-bold text-secondary mb-1">Retailer / Banner</label>
+                                <select id="selBanner" class="form-select bg-light border-0 fw-bold"><option value="All">All Banners</option></select>
+                            </div>
+
+                            <div class="mb-4">
+                                <label class="small fw-bold text-secondary mb-1">Country</label>
+                                <select id="selCountry" class="form-select bg-light border-0 fw-bold"><option value="All">All Countries</option></select>
+                            </div>
+
+                            <div class="d-flex bg-light p-1 rounded-3 mb-3 border">
+                                <button class="btn btn-sm w-50 fw-bold bg-white shadow-sm" id="btnModeAuto" onclick="setMode('auto')">Budget</button>
+                                <button class="btn btn-sm w-50 fw-bold text-muted" id="btnModeTarget" onclick="setMode('target')">Target</button>
+                            </div>
+                            <div id="inputAuto">
+                                <label class="small fw-bold text-secondary mb-1">Total Budget</label>
+                                <div class="input-group mb-3"><span class="input-group-text bg-white border-end-0">€</span><input type="number" id="inpBudget" class="form-control border-start-0" value="50000"></div>
+                                <button class="btn btn-primary w-100 fw-bold mb-2 py-2" onclick="runOptimizer()">Generate Plan</button>
+                            </div>
+                            <div id="inputTarget" class="hidden">
+                                <label class="small fw-bold text-secondary mb-1">Revenue Goal</label>
+                                <div class="input-group mb-3"><span class="input-group-text bg-white border-end-0">€</span><input type="number" id="inpTarget" class="form-control border-start-0" value="150000"></div>
+                                <button class="btn btn-dark w-100 fw-bold mb-2 py-2" onclick="runTargetSolver()">Calculate Budget</button>
+                            </div>
+                            <hr class="my-4">
+                            <div id="insightsBox" class="small"><div class="d-flex align-items-center text-muted mb-2"><i class="fas fa-lightbulb text-warning me-2"></i> AI Analyst</div><p class="text-muted fst-italic" style="font-size: 0.8rem;">Run plan to generate insights...</p></div>
+                        </div>
+                    </div>
+                    <div class="col-lg-9">
+                        <div class="card-pro p-4">
+                            <div id="placeholder" class="text-center py-5">
+                                <div class="text-muted opacity-25 mb-3"><i class="fas fa-robot fa-4x"></i></div>
+                                <h5>AI Ready</h5><p class="text-muted">Select filter and budget to generate forecast.</p>
+                            </div>
+                            <div id="results" class="hidden">
+                                <div class="row g-3 mb-4">
+                                    <div class="col-md-3"><div class="kpi-card kpi-green"><div class="kpi-label">Forecast Revenue</div><div class="kpi-val text-success" id="outRev">€0</div><div class="kpi-sub">Predicted</div></div></div>
+                                    <div class="col-md-3"><div class="kpi-card kpi-blue"><div class="kpi-label">ROAS</div><div class="kpi-val text-primary" id="outRoas">0.0</div><div class="kpi-sub">Efficiency</div></div></div>
+                                    <div class="col-md-3"><div class="kpi-card"><div class="kpi-label">Est. Clicks</div><div class="kpi-val text-dark" id="outClicks">0</div><div class="kpi-sub">Traffic Volume</div></div></div>
+                                    <div class="col-md-3"><div class="kpi-card kpi-orange"><div class="kpi-label">Marginal ROAS</div><div class="kpi-val text-warning" id="outMroas">0.0</div><div class="kpi-sub">Scalability Index</div></div></div>
+                                </div>
+                                <ul class="nav nav-tabs mb-3" id="vizTabs">
+                                    <li class="nav-item"><button class="nav-link active small" id="btn-tab-chart" data-bs-toggle="tab" data-bs-target="#tab-chart">Time Series</button></li>
+                                    <li class="nav-item"><button class="nav-link small" id="btn-tab-map" data-bs-toggle="tab" data-bs-target="#tab-map">Geo Heatmap</button></li>
+                                </ul>
+                                <div class="tab-content mb-4">
+                                    <div class="tab-pane fade show active" id="tab-chart"><div class="card bg-light border-0 p-3"><div id="chartMain" style="height: 300px;"></div></div></div>
+                                    <div class="tab-pane fade" id="tab-map"><div class="card border-0 rounded-3 overflow-hidden" style="background: #f8fafc;"><div id="mapDiv" style="height: 500px; width: 100%;"></div></div></div>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center mb-2"><h6 class="fw-bold m-0">Detailed Media Plan</h6><button class="btn btn-sm btn-outline-dark" onclick="downloadCSV()"><i class="fas fa-download me-1"></i> Export CSV</button></div>
+                                <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                                    <table class="table table-pro table-hover mb-0">
+                                        <thead class="sticky-top shadow-sm">
+                                            <tr><th>Month</th><th>Country</th><th>Banner</th><th>Channel</th><th class="text-end">Spend</th><th class="text-end">Revenue</th><th class="text-end">ROAS</th><th class="text-end">Impr.</th><th class="text-end">CTR</th><th class="text-end">CR</th></tr>
+                                        </thead>
+                                        <tbody id="tableBody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tab-pane fade" id="tab-scale">
+                <div class="row justify-content-center">
+                    <div class="col-lg-10">
+                        <div class="card-pro p-5">
+                            <div class="text-center mb-4"><h3 class="fw-bold">Scalability Scanner</h3><p class="text-muted">Analyze your diminishing returns curve.</p><button class="btn btn-primary rounded-pill px-4" onclick="runScalabilityScan()">Run Scan</button></div>
+                            <div id="scaleResults" class="hidden"><div id="chartScale" style="height: 400px;"></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tab-pane fade" id="tab-metrics">
+                <div class="row justify-content-center">
+                    <div class="col-lg-12">
+                        <div class="card-pro p-4">
+                            <div class="d-flex justify-content-between align-items-center mb-4">
+                                <h4 class="fw-bold text-secondary m-0">Comparison Engine</h4>
+                                <div class="small text-muted"><i class="fas fa-info-circle me-1"></i> Compare Year-over-Year Performance</div>
+                            </div>
+                            
+                            <div class="row g-3 mb-4 align-items-end">
+                                <div class="col-md-3">
+                                    <label class="small fw-bold text-secondary">Banner / Retailer</label>
+                                    <select id="selMetricBanner" class="form-select bg-light border-0 fw-bold" onchange="renderMetricChart()"></select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="small fw-bold text-secondary">Country</label>
+                                    <select id="selMetricCountry" class="form-select bg-light border-0 fw-bold" onchange="renderMetricChart()"></select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="small fw-bold text-secondary">Baseline Year</label>
+                                    <select id="selMetricYear1" class="form-select bg-light border-0 fw-bold" onchange="renderMetricChart()"></select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="small fw-bold text-secondary">Compare Year</label>
+                                    <select id="selMetricYear2" class="form-select bg-light border-0 fw-bold" onchange="renderMetricChart()">
+                                        <option value="None">None</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="small fw-bold text-secondary">Metric</label>
+                                    <select id="selMetricType" class="form-select bg-light border-0 fw-bold" onchange="renderMetricChart()">
+                                        <option value="CPC">CPC (Cost per Click)</option>
+                                        <option value="CPA">CPA (Cost per Acquisition)</option>
+                                        <option value="CTR">CTR (Click Through Rate)</option>
+                                        <option value="CR">CR (Conversion Rate)</option>
+                                        <option value="ROAS">ROAS (Return on Ad Spend)</option>
+                                        <option value="AOV">AOV (Avg Order Value)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="row g-4">
+                                <div class="col-lg-8">
+                                    <div class="card border-0 bg-light p-3 h-100">
+                                        <div id="chartMetrics" style="height: 400px;"></div>
+                                    </div>
+                                </div>
+                                <div class="col-lg-4">
+                                    <div class="card border-0 p-3 h-100 d-flex flex-column justify-content-center" style="background: #f1f5f9;">
+                                        <h6 class="fw-bold text-muted text-uppercase mb-4 text-center">Performance Scorecard</h6>
+                                        <div class="score-box mb-3 bg-white">
+                                            <div class="d-flex justify-content-between align-items-center">
+                                                <div><div class="score-label" id="lblYear1">Baseline</div><div class="score-val" id="valYear1">-</div></div>
+                                                <div class="text-end" id="boxYear2" style="opacity: 0.3;">
+                                                    <div class="score-label" id="lblYear2">Comparison</div>
+                                                    <div class="score-val" id="valYear2">-</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="score-box bg-white text-center hidden" id="deltaBox">
+                                            <div class="score-label mb-1">Difference</div>
+                                            <div id="deltaBadge" class="delta-badge delta-pos"><i class="fas fa-arrow-up"></i> 0%</div>
+                                            <div class="small text-muted mt-2" id="deltaText">Stable Performance</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<div id="chat-widget">
+    <div class="chat-box" id="chatBox">
+        <div class="chat-header"><i class="fas fa-robot me-2"></i> Performance Analyst <button class="btn-close btn-close-white ms-auto" onclick="toggleChat()"></button></div>
+        <div class="chat-content" id="chatContent"><div class="chat-msg msg-bot">Hello! I am your AI assistant. Run a plan and ask me about ROAS, Revenue, or Best Channels.</div></div>
+        <div class="chat-input-area"><input type="text" class="chat-input" id="chatInput" placeholder="Type your question..." onkeypress="handleChat(event)"><button class="btn btn-sm btn-primary rounded-circle" onclick="sendChat()"><i class="fas fa-paper-plane"></i></button></div>
+    </div>
+    <div class="chat-btn" onclick="toggleChat()"><i class="fas fa-comment-alt fa-lg"></i></div>
+</div>
+
+<script>
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+let rawData = [], model = null, lastPlan = [], histStats = {}, encoders = {c:[],b:[],ch:[]}, scalers = {maxS:1,maxR:1};
+
+document.getElementById('fileInput').addEventListener('change', (e) => {
+    const f = e.target.files[0]; if(!f) return;
+    toggleLoader(true, "Scanning...");
+    setTimeout(() => {
+        const ext = f.name.split('.').pop().toLowerCase();
+        if(ext === 'csv') Papa.parse(f, { header:true, skipEmptyLines:true, complete: (r) => processData(r.data) });
+        else if(['xlsx','xls'].includes(ext)) {
+            const r = new FileReader();
+            r.onload = (evt) => {
+                const wb = XLSX.read(new Uint8Array(evt.target.result), {type:'array'});
+                processData(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]));
+            };
+            r.readAsArrayBuffer(f);
+        }
+    }, 200);
+});
+
+function processData(data) {
+    try {
+        const findKey = (row, k) => Object.keys(row).find(key => key.toLowerCase().includes(k));
+        rawData = data.filter(r => {
+            const ks = findKey(r, 'spend'); const kr = findKey(r, 'revenue');
+            return ks && kr && parseFloat(r[ks]) > 0;
+        }).map(r => {
+            const get = (k, def) => { const key = findKey(r, k); return key ? r[key] : def; };
+            let y = get('year', null);
+            if(!y && get('startdate')) { y = new Date(get('startdate')).getFullYear(); }
+            if(!y) y = new Date().getFullYear();
+
+            return {
+                Spend: parseFloat(get('spend', 0)), Revenue: parseFloat(get('revenue', 0)),
+                Clicks: parseFloat(get('click', 0)), Impressions: parseFloat(get('impression', 0)), Conversions: parseFloat(get('conversion', 0)),
+                Country: String(get('country', 'Global')).trim(), Banner: String(get('banner', 'Main')).trim(),
+                Channel: normalizeChannel(String(get('channel', 'Other')).trim()), Month: parseInt(get('month', 1)),
+                Year: parseInt(y),
+                LagSpend: 0 // Init placeholder
+            };
+        });
+        
+        if(rawData.length < 5) throw new Error("Data file too small.");
+        
+        // --- FEATURE 1: SORT CHRONOLOGICALLY ---
+        rawData.sort((a,b) => (a.Year - b.Year) || (a.Month - b.Month));
+
+        // --- FEATURE 2: CALCULATE LAGGED SPEND ---
+        // I group by Country/Banner/Channel to find the "previous month" for that specific stream
+        const tracker = {}; 
+        rawData.forEach(r => {
+            const key = `${r.Country}|${r.Banner}|${r.Channel}`;
+            if(tracker[key] !== undefined) {
+                r.LagSpend = tracker[key]; // Assign previous month's spend
+            }
+            tracker[key] = r.Spend; // Update for next row
+        });
+
+        // Compute Stats
+        histStats = {};
+        rawData.forEach(r => {
+            const k = `${r.Country}|${r.Channel}`;
+            if(!histStats[k]) histStats[k] = { s:0, r:0, c:0, i:0, cv:0 };
+            histStats[k].s += r.Spend; histStats[k].c += r.Clicks; histStats[k].i += r.Impressions; histStats[k].cv += r.Conversions;
+        });
+        for(let k in histStats) {
+            const d = histStats[k];
+            d.cpc = d.c > 0 ? d.s/d.c : 0.5; d.ctr = d.i > 0 ? d.c/d.i : 0.01;
+            d.cr = d.c > 0 ? d.cv/d.c : 0.02; d.aov = d.cv > 0 ? d.r/d.cv : 50;
+        }
+
+        // POPULATE DROPDOWNS
+        const banners = [...new Set(rawData.map(r=>r.Banner))].sort();
+        const countries = [...new Set(rawData.map(r=>r.Country))].sort();
+        const years = [...new Set(rawData.map(r=>r.Year))].sort();
+        
+        const bEl = document.getElementById('selBanner'); bEl.innerHTML = '<option value="All">All Banners</option>';
+        banners.forEach(b => bEl.innerHTML += `<option value="${b}">${b}</option>`);
+        
+        const cEl = document.getElementById('selCountry'); cEl.innerHTML = '<option value="All">All Countries</option>';
+        countries.forEach(c => cEl.innerHTML += `<option value="${c}">${c}</option>`);
+
+        const mbEl = document.getElementById('selMetricBanner'); mbEl.innerHTML = '<option value="All">All Banners</option>';
+        banners.forEach(b => mbEl.innerHTML += `<option value="${b}">${b}</option>`);
+
+        const mcEl = document.getElementById('selMetricCountry'); mcEl.innerHTML = '<option value="All">All Countries</option>';
+        countries.forEach(c => mcEl.innerHTML += `<option value="${c}">${c}</option>`);
+        
+        const y1El = document.getElementById('selMetricYear1'); y1El.innerHTML = '';
+        const y2El = document.getElementById('selMetricYear2'); y2El.innerHTML = '<option value="None">None</option>';
+        years.forEach(y => { y1El.innerHTML += `<option value="${y}">${y}</option>`; y2El.innerHTML += `<option value="${y}">${y}</option>`; });
+
+        setTimeout(renderMetricChart, 500);
+
+        document.getElementById('fileStatus').innerText = ` ${rawData.length} rows ready (Sorted & Lagged).`;
+        document.getElementById('btnTrain').disabled = false; toggleLoader(false);
+    } catch(err) { showError(err.message); }
+}
+
+function normalizeChannel(c) {
+    const u = c.toUpperCase();
+    if(u.match(/META|FB|INSTA/)) return 'Meta';
+    if(u.match(/GOOG|SEARCH/)) return 'Google';
+    if(u.match(/RTB|PROG/)) return 'RTB';
+    if(u.match(/TIK/)) return 'TikTok';
+    return c;
+}
+
+// --- COMPARISON ENGINE ---
+function renderMetricChart() {
+    if(!rawData.length) return;
+    const banner = document.getElementById('selMetricBanner').value;
+    const country = document.getElementById('selMetricCountry').value;
+    const year1 = parseInt(document.getElementById('selMetricYear1').value);
+    const year2Str = document.getElementById('selMetricYear2').value;
+    const metric = document.getElementById('selMetricType').value;
+    
+    const getDataForYear = (y) => {
+        const subset = rawData.filter(r => r.Year === y && (banner === 'All' || r.Banner === banner) && (country === 'All' || r.Country === country));
+        const agg = new Array(12).fill(null).map(() => ({ s:0, r:0, c:0, i:0, cv:0 }));
+        subset.forEach(r => { if(r.Month>=1 && r.Month<=12) { const m = agg[r.Month-1]; m.s+=r.Spend; m.r+=r.Revenue; m.c+=r.Clicks; m.i+=r.Impressions; m.cv+=r.Conversions; }});
+        return agg.map(d => {
+            if(metric === 'CPC') return d.c>0?d.s/d.c:0; if(metric === 'CPA') return d.cv>0?d.s/d.cv:0;
+            if(metric === 'CTR') return d.i>0?(d.c/d.i)*100:0; if(metric === 'CR') return d.c>0?(d.cv/d.c)*100:0;
+            if(metric === 'ROAS') return d.s>0?d.r/d.s:0; if(metric === 'AOV') return d.cv>0?d.r/d.cv:0; return 0;
+        });
+    };
+    const y1Vals = getDataForYear(year1);
+    const traces = [{ x: MONTHS, y: y1Vals, type: 'scatter', mode: 'lines+markers', line: { color: '#4f46e5', width: 3, shape: 'spline' }, marker: { size: 8, color: '#ffffff', line:{color:'#4f46e5', width:2} }, name: `${year1}` }];
+    const calcAvg = (arr) => arr.reduce((a,b)=>a+b,0) / (arr.filter(v=>v>0).length||1);
+    const avg1 = calcAvg(y1Vals);
+    let prefix='', suffix=''; if(['CPC','CPA','AOV'].includes(metric)) prefix='€'; if(['CTR','CR'].includes(metric)) suffix='%';
+    const fmt = (n) => prefix + n.toFixed(2) + suffix;
+
+    document.getElementById('lblYear1').innerText = year1; document.getElementById('valYear1').innerText = fmt(avg1);
+    const box2 = document.getElementById('boxYear2'); const deltaBox = document.getElementById('deltaBox');
+
+    if(year2Str !== "None") {
+        const year2 = parseInt(year2Str); const y2Vals = getDataForYear(year2);
+        traces.push({ x: MONTHS, y: y2Vals, type: 'scatter', mode: 'lines+markers', line: { color: '#f59e0b', width: 3, dash: 'dot', shape: 'spline' }, marker: { size: 6, color: '#f59e0b' }, name: `${year2}` });
+        const avg2 = calcAvg(y2Vals);
+        document.getElementById('lblYear2').innerText = year2; document.getElementById('valYear2').innerText = fmt(avg2);
+        box2.style.opacity = "1";
+        const diff = avg2 - avg1; const pct = avg1>0 ? (diff/avg1)*100 : 0;
+        const badge = document.getElementById('deltaBadge');
+        const isCost = ['CPC','CPA'].includes(metric); const isGood = isCost ? diff < 0 : diff > 0;
+        badge.className = `delta-badge ${isGood ? 'delta-pos' : 'delta-neg'}`;
+        badge.innerHTML = `<i class="fas fa-arrow-${diff>0?'up':'down'}"></i> ${Math.abs(pct).toFixed(1)}%`;
+        document.getElementById('deltaText').innerText = isGood ? 'Improvement' : 'Decline';
+        deltaBox.classList.remove('hidden');
+    } else { box2.style.opacity = "0.3"; document.getElementById('valYear2').innerText = "-"; deltaBox.classList.add('hidden'); }
+    Plotly.newPlot('chartMetrics', traces, { title: `${metric}: ${banner} (${country})`, margin: {t:40,b:40,l:50,r:20}, yaxis: { tickprefix: prefix, ticksuffix: suffix }, legend: { x: 0, y: 1.1, orientation: 'h' } }, {displayModeBar: false});
+}
+
+async function trainModel() {
+    toggleLoader(true, "Training Robust Brain...");
+    await new Promise(r=>setTimeout(r,100));
+    try {
+        const uniq = k => [...new Set(rawData.map(r=>r[k]))].sort();
+        encoders.c = uniq('Country'); encoders.b = uniq('Banner'); encoders.ch = uniq('Channel');
+
+        scalers.maxS = Math.max(...rawData.map(r=>r.Spend)); scalers.maxR = Math.max(...rawData.map(r=>r.Revenue));
+        
+        const xs = [], ys = [];
+        // INPUT SHAPE = 17 (12 Month + 1 Country + 1 Banner + 1 Channel + 1 Spend + 1 LagSpend)
+        rawData.forEach(r => {
+            const mArr = new Array(12).fill(0); mArr[r.Month-1] = 1;
+            xs.push([
+                ...mArr, 
+                encoders.c.indexOf(r.Country), 
+                encoders.b.indexOf(r.Banner), 
+                encoders.ch.indexOf(r.Channel), 
+                r.Spend/scalers.maxS,
+                r.LagSpend/scalers.maxS // NEW FEATURE
+            ]);
+            ys.push([r.Revenue/scalers.maxR]);
+        });
+
+        // TIME SERIES SPLIT (First 85% Train, Last 15% Validate)
+        const splitIdx = Math.floor(xs.length * 0.85);
+        const trainX = tf.tensor2d(xs.slice(0, splitIdx));
+        const trainY = tf.tensor2d(ys.slice(0, splitIdx));
+        const valX = tf.tensor2d(xs.slice(splitIdx));
+        const valY = tf.tensor2d(ys.slice(splitIdx));
+
+        model = tf.sequential();
+        model.add(tf.layers.dense({units: 64, activation:'relu', inputShape:[17]})); // INCREASED SHAPE
+        model.add(tf.layers.dense({units: 32}));
+        model.add(tf.layers.leakyReLU({alpha: 0.1}));
+        model.add(tf.layers.dense({units: 1, activation:'linear'}));
+        
+        model.compile({optimizer:'adam', loss:'meanSquaredError'});
+        
+        // Train with Validation Data (No Shuffle between sets)
+        await model.fit(trainX, trainY, {
+            epochs: 50, 
+            batchSize: 64, 
+            shuffle: true, // Internal shuffle of training set is ok
+            validationData: [valX, valY] // Explicit validation set
+        });
+        
+        // Clean up
+        trainX.dispose(); trainY.dispose(); valX.dispose(); valY.dispose();
+        
+        document.getElementById('viewUpload').classList.add('hidden');
+        document.getElementById('viewDash').classList.remove('hidden'); toggleLoader(false);
+    } catch(e) { showError(e.message); }
+}
+
+async function optimize(budget, bannerFilter = 'All', countryFilter = 'All') {
+    const combos = []; const seen = new Set();
+    rawData.forEach(r => {
+        if(bannerFilter !== 'All' && r.Banner !== bannerFilter) return;
+        if(countryFilter !== 'All' && r.Country !== countryFilter) return;
+        const k = `${r.Country}|${r.Banner}|${r.Channel}`;
+        if(!seen.has(k)) { seen.add(k); combos.push({c:r.Country, b:r.Banner, ch:r.Channel}); }
+    });
+    if(!combos.length) return null;
+
+    let scenarios = [];
+    combos.forEach(x => { for(let m=1; m<=12; m++) scenarios.push({ ...x, m, s: budget/(combos.length*12) }); });
+
+    const predict = async (list) => {
+        const inputs = list.map(i => {
+            const mArr = new Array(12).fill(0); mArr[i.m-1] = 1;
+            // For Prediction, I assume LagSpend ~ Current Spend (Steady State Assumption)
+            // This is a simplification for the Optimizer to avoid recursive loops
+            const lagS = i.s; 
+            
+            return [
+                ...mArr, 
+                encoders.c.indexOf(i.c), 
+                encoders.b.indexOf(i.b), 
+                encoders.ch.indexOf(i.ch), 
+                i.s/scalers.maxS,
+                lagS/scalers.maxS // Lag Feature
+            ];
+        });
+        const t = tf.tensor2d(inputs); const res = await model.predict(t).data(); t.dispose();
+        return Array.from(res).map(v => Math.max(0, v * scalers.maxR));
+    };
+
+    let revs = await predict(scenarios);
+    const totalRev = revs.reduce((a,b)=>a+b, 0) || 1;
+    scenarios.forEach((s, i) => s.s = (revs[i]/totalRev) * budget);
+    revs = await predict(scenarios);
+
+    const plan = scenarios.map((x, i) => {
+        const st = histStats[`${x.c}|${x.ch}`] || {cpc:1, ctr:0.01, cr:0.01, aov:50};
+        const clk = x.s / (st.cpc||1); const conv = revs[i] / (st.aov||50);
+        return {
+            Month: MONTHS[x.m-1], MonthNum: x.m, Country: x.c, Banner: x.b, Channel: x.ch,
+            Spend: x.s, Revenue: revs[i], Clicks: clk, Impressions: clk/(st.ctr||0.01), CTR: st.ctr, CR: clk>0?conv/clk:0
+        };
+    }).filter(p => p.Spend > 50);
+
+    return { plan, totalRev: revs.reduce((a,b)=>a+b, 0), totalSpend: plan.reduce((a,b)=>a+b.Spend,0) };
+}
+
+function setMode(m) { // add X-Y 
+    document.getElementById('inputAuto').classList.toggle('hidden', m!=='auto');
+    document.getElementById('inputTarget').classList.toggle('hidden', m!=='target');
+    const btnA = document.getElementById('btnModeAuto'), btnT = document.getElementById('btnModeTarget');
+    if(m === 'auto') { btnA.classList.add('bg-white','shadow-sm'); btnA.classList.remove('text-muted'); btnT.classList.remove('bg-white','shadow-sm'); btnT.classList.add('text-muted'); }
+    else { btnT.classList.add('bg-white','shadow-sm'); btnT.classList.remove('text-muted'); btnA.classList.remove('bg-white','shadow-sm'); btnA.classList.add('text-muted'); }
+}
+
+async function runOptimizer() {
+    const budget = parseFloat(document.getElementById('inpBudget').value);
+    const banner = document.getElementById('selBanner').value;
+    const country = document.getElementById('selCountry').value;
+    toggleLoader(true, "Generating Plan...");
+    await new Promise(r=>setTimeout(r,50));
+    const res = await optimize(budget, banner, country);
+    if(!res) { showError("No data for selected filters."); return; }
+    const resPlus = await optimize(budget * 1.1, banner, country);
+    const mRoas = (resPlus.totalRev - res.totalRev) / (resPlus.totalSpend - res.totalSpend);
+    renderResults(res, mRoas); toggleLoader(false);
+}
+
+async function runTargetSolver() {
+    const target = parseFloat(document.getElementById('inpTarget').value);
+    const banner = document.getElementById('selBanner').value;
+    const country = document.getElementById('selCountry').value;
+    toggleLoader(true, "Solving...");
+    await new Promise(r=>setTimeout(r,50));
+    let low=1000, high=10000000, best=null;
+    for(let i=0; i<15; i++) {
+        const mid = (low+high)/2;
+        const r = await optimize(mid, banner, country);
+        if(!r) { showError("No data."); return; }
+        if(r.totalRev < target) low = mid; else high = mid;
+        best = r;
+    }
+    const bestPlus = await optimize(best.totalSpend*1.1, banner, country);
+    const mRoas = (bestPlus.totalRev - best.totalRev)/(bestPlus.totalSpend - best.totalSpend);
+    renderResults(best, mRoas); toggleLoader(false);
+}
+
+function renderResults(res, mRoas) {
+    lastPlan = res.plan;
+    document.getElementById('outRev').innerText = fmtMoney(res.totalRev);
+    document.getElementById('outRoas').innerText = (res.totalRev/res.totalSpend).toFixed(2);
+    document.getElementById('outClicks').innerText = Math.round(res.plan.reduce((a,b)=>a+b.Clicks,0)).toLocaleString();
+    const mEl = document.getElementById('outMroas');
+    mEl.innerText = mRoas.toFixed(2); mEl.style.color = mRoas < 1.5 ? '#dc2626' : '#10b981';
+    
+    const topCh = [...res.plan].sort((a,b)=>b.Spend-a.Spend)[0];
+    document.getElementById('insightsBox').innerHTML = `<div class="mb-2"><i class="fas fa-arrow-up text-success me-2"></i>Top Channel: <b>${topCh.Channel}</b></div><div><i class="fas fa-chart-line text-primary me-2"></i>Marginal ROAS: <b>${mRoas.toFixed(2)}</b></div>`;
+
+    const tbody = document.getElementById('tableBody'); tbody.innerHTML = '';
+    const sorted = [...res.plan].sort((a,b) => a.MonthNum - b.MonthNum || b.Spend - a.Spend);
+    sorted.forEach(r => {
+        tbody.innerHTML += `<tr><td class="fw-bold text-secondary">${r.Month}</td><td>${r.Country}</td><td>${r.Banner}</td><td><span class="badge-ch">${r.Channel}</span></td><td class="text-end fw-bold">${fmtMoney(r.Spend)}</td><td class="text-end text-success">${fmtMoney(r.Revenue)}</td><td class="text-end small">${(r.Revenue/r.Spend).toFixed(2)}</td><td class="text-end small text-muted">${Math.round(r.Impressions).toLocaleString()}</td><td class="text-end small">${(r.CTR*100).toFixed(1)}%</td><td class="text-end small">${(r.CR*100).toFixed(1)}%</td></tr>`;
+    });
+    updateChart('spend'); renderMap(res.plan);
+    document.getElementById('placeholder').classList.add('hidden'); document.getElementById('results').classList.remove('hidden');
+}
+
+function updateChart(metric) {
+    const agg = {}; lastPlan.forEach(r => agg[r.Month] = (agg[r.Month]||0) + (metric==='spend' ? r.Spend : r.Revenue));
+    Plotly.newPlot('chartMain', [{x: MONTHS, y: MONTHS.map(m => agg[m] || 0), type: 'bar', marker: {color: metric==='spend' ? '#4f46e5' : '#10b981', opacity: 0.8}, name: metric}], { margin: {t:20,b:30,l:40,r:10}, yaxis: { tickprefix: '€' } });
+}
+
+function renderMap(plan) {
+    const agg = {}; plan.forEach(r => agg[r.Country] = (agg[r.Country]||0) + r.Spend);
+    const mapNames = {'Macedonia': 'North Macedonia', 'Bosnia': 'Bosnia and Herzegovina', 'Czechia': 'Czech Republic', 'UK': 'United Kingdom'};
+    const countries = Object.keys(agg).map(c => mapNames[c] || c);
+    const values = Object.values(agg);
+    const data = [{type: 'choropleth', locationmode: 'country names', locations: countries, z: values, colorscale: [[0, '#e0e7ff'], [1, '#4f46e5']], marker: { line: { color: '#ffffff', width: 1.5 } }, colorbar: { tickprefix: '€', thickness: 15, len: 0.7, x: 0.95 }, hovertemplate: '<b>%{location}</b><br>Spend: €%{z:,.0f}<extra></extra>'}];
+    Plotly.newPlot('mapDiv', data, {geo: {scope: 'europe', showframe: false, showcoastlines: false, projection: { type: 'mercator' }, bgcolor: 'rgba(0,0,0,0)', landcolor: '#f1f5f9'}, margin: {t: 0, b: 0, l: 0, r: 0}, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', height: 500}, {displayModeBar: false, responsive: true});
+}
+document.getElementById('btn-tab-map').addEventListener('shown.bs.tab', function () { Plotly.Plots.resize('mapDiv'); });
+
+async function runScalabilityScan() {
+    toggleLoader(true, "Scanning...");
+    await new Promise(r=>setTimeout(r,50));
+    const base = parseFloat(document.getElementById('inpBudget').value)||50000;
+    const banner = document.getElementById('selBanner').value;
+    const country = document.getElementById('selCountry').value;
+    const multipliers = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0], xVals = [], yVals = [];
+    for(let m of multipliers) { const b = base * m; const res = await optimize(b, banner, country); if(res) { xVals.push(b); yVals.push(res.totalRev); } }
+    document.getElementById('scaleResults').classList.remove('hidden');
+    Plotly.newPlot('chartScale', [{x: xVals, y: yVals, type: 'scatter', mode: 'lines+markers', line: {shape: 'spline', color: '#4f46e5', width: 3}, marker: {size: 8}}], {title: 'Revenue Saturation Curve', xaxis: {title: 'Budget', tickprefix: '€'}, yaxis: {title: 'Revenue', tickprefix: '€'}, margin: {t:40,l:60,r:20,b:50}});
+    toggleLoader(false);
+}
+
+// SMART CHAT - Work in progess - Regress doesn't work
+function toggleChat() { document.getElementById('chatBox').classList.toggle('open'); }
+function handleChat(e) { if(e.key === 'Enter') sendChat(); }
+function sendChat() {
+    const inp = document.getElementById('chatInput'); const txt = inp.value.trim().toLowerCase(); if(!txt) return;
+    addMsg('user', inp.value); inp.value = '';
+    setTimeout(() => {
+        if(!lastPlan || !lastPlan.length) { addMsg('bot', "Please run a plan first."); return; }
+        let metric = 'Revenue', metricKey = 'Revenue';
+        if(txt.includes('spend') || txt.includes('budget')) { metric = 'Spend'; metricKey = 'Spend'; }
+        else if(txt.includes('roas')) { metric = 'ROAS'; metricKey = 'ROAS'; }
+        
+        let groupBy = 'Channel', dim = 'Global';
+        if(txt.includes('country')) groupBy = 'Country';
+        else if(txt.includes('banner')) groupBy = 'Banner';
+        
+        let subset = lastPlan;
+        const countries = [...new Set(lastPlan.map(r=>r.Country))];
+        const foundC = countries.find(c => txt.includes(c.toLowerCase()));
+        if(foundC) { subset = subset.filter(r => r.Country === foundC); dim = foundC; }
+
+        let op = 'Total';
+        if(txt.includes('best') || txt.includes('highest')) op = 'Max';
+        if(txt.includes('worst') || txt.includes('lowest')) op = 'Min';
+
+        if(op === 'Total' && !txt.includes('best') && !txt.includes('worst')) {
+            const s = subset.reduce((a,b)=>a+b.Spend,0); const r = subset.reduce((a,b)=>a+b.Revenue,0);
+            let val = metricKey==='Spend'?s : metricKey==='Revenue'?r : s>0?r/s:0;
+            addMsg('bot', `Total ${metric} for ${dim}: <span class="chat-highlight">${fmtVal(val,metricKey)}</span>`);
+        } else {
+            const agg = {};
+            subset.forEach(r => {
+                if(!agg[r[groupBy]]) agg[r[groupBy]] = {s:0,r:0};
+                agg[r[groupBy]].s += r.Spend; agg[r[groupBy]].r += r.Revenue;
+            });
+            const res = Object.keys(agg).map(k => {
+                const d = agg[k];
+                return { key: k, val: metricKey==='ROAS' ? (d.s>0?d.r/d.s:0) : (metricKey==='Spend'?d.s:d.r) };
+            }).sort((a,b)=>b.val-a.val);
+            const item = op==='Max'?res[0]:res[res.length-1];
+            addMsg('bot', `The ${groupBy} with ${op==='Max'?'Highest':'Lowest'} ${metric} is <b>${item.key}</b> (${fmtVal(item.val,metricKey)}).`);
+        }
+    }, 500);
+}
+function addMsg(role, text) { const b = document.getElementById('chatContent'); b.innerHTML+=`<div class="chat-msg msg-${role}">${text}</div>`; b.scrollTop=b.scrollHeight; }
+function fmtVal(n,t) { return t==='ROAS'?n.toFixed(2):fmtMoney(n); }
+function toggleLoader(s,t) { document.getElementById('loader').style.display = s?'flex':'none'; if(t) document.getElementById('loaderText').innerText=t; }
+function showError(m) { toggleLoader(false); document.getElementById('errorBox').classList.remove('hidden'); document.getElementById('errorMsg').innerText=m; }
+function fmtMoney(n) { return '€' + Math.round(n).toLocaleString(); }
+function downloadCSV() { const csv = Papa.unparse(lastPlan); const url = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); const a = document.createElement('a'); a.href=url; a.download='Media_Plan.csv'; a.click(); }
+</script>
+</body>
+</html>
